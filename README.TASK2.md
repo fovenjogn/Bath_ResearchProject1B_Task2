@@ -42,10 +42,10 @@ def input_seq(fasta_file):
 #### 1.2. Generating Mutations
 **How it works:**
 - `mutated_sequence()` introduces mutations onto a copy of `ref_seq` with a fixed `seed` for reproducibility of "random" mutations.
-- Mutation positions are chosen from `range(avoid_ends, len(mut_seq_template), - avoid_ends - min_mut_gap)` with (`avoid_ends = 100`, `min_mut_gap = 11):
+- Mutation positions are chosen from `range(avoid_ends, len(mut_seq_template) - avoid_ends - min_mut_gap)` with (`avoid_ends = 100`, `min_mut_gap = 11):
   - Avoiding sequence ends (`avoid_ends = 100`): keeps mutations away from the start and end of the genome to prevent mapping errors caused by reads running off the edges.
   - Minimum spacing (`min_mut_gap` = 11) and indel lengths 1-10 bp (`range(1, min_mut_gap)`): prevents nearby mutations from overlapping or interfering with each other.
-  - Excluding non-standard bases (`"N"`): ensures every base in `[pos : pos + min_mut_gap]` is in `{"A", "T", "C", "G"}.
+  - Excluding non-standard bases (`"N"`): ensures every base in `[pos : pos + min_mut_gap]` is in `{"A", "T", "C", "G"}`.
 - Creating indels from right to left (`sorted(indel_pos, reverse = True)`): applying indel at higher coordinates first to avoid shifting indices of upcoming indel sites to the left.
 ```python
 def mutated_sequence(ref_seq, snps, indels, avoid_ends, min_mut_gap, seed):
@@ -167,7 +167,7 @@ def export_mut_vcf(filename, ref_id, ref_len, sorted_mut_list):
         f.write("##contig=<ID=" + str(ref_id) + ",length=" + str(ref_len) + ">\n")
         f.write("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n")
         for mut in sorted_mut_list:
-            row = (`
+            row = (
                 str(ref_id) + "\t"
                 + str(mut["POS"]) + "\t.\t"
                 + mut["REF"] + "\t"
@@ -178,7 +178,7 @@ def export_mut_vcf(filename, ref_id, ref_len, sorted_mut_list):
 #### Limitation:
 - On very short sequences and/or with too many mutations, random sampling attempts can fail and raise `ValueError`.
 - In nature, mutations are not constrained to a fixed spacing and overlap, whereas this simulation enforces a minimum gap to avoid overlapping variants.
-### 2. Functions Validation (`read_mut_list`), `check_mut_number`, `check_mut_seq`)
+### 2. Functions Validation (`read_mut_list`, `check_mut_number`, `check_mut_seq`)
 Instead of manual inspection, validation is performed by 3 functions:
 - `read_mut_list()` parses variant rows from a VCF file and ignores `#` header lines.
 - `check_mut_number()` verifies counts of SNPs (`len(ref) == 1`, `len(alt) == 1`, `ref != alt`) and indels (`ref[0] == alt[0]`).
@@ -264,7 +264,7 @@ def check_mut_seq(ref_seq, mut_seq, mutated_list):
     return errors
 ```
 ### 3. Applying Mutation Generation & Validation
-Working directory: `/home/jovyan/Foven/Foven.Task2/Mutatioin`.
+Working directory: `/home/jovyan/Foven/Foven.Task2/Mutation`.
 #### 3.1. Combine functions to run (`create_test_mutation`)
 ```python
 def create_test_mutation(
@@ -311,7 +311,7 @@ def create_test_mutation(
     if len(all_errors) == 0:    
         print("MUTATION CREATION TEST PASSED")
         return True
-    else:`
+    else:
         print(f"TEST FAILED: {len(all_errors)} errors. The first 10 errors:")
         for error in all_errors[:10]:
             print(error)
@@ -351,13 +351,13 @@ def simulate_reads(mut_fasta_file, read_length, depth, simulate_fastq, seed):
 ### 5. Map with `minimap2`, Process with `samtools`, and Call Variants with `bcftools` (Single-End)
 Reads are processed as below:
 - Aligned with `minimap2 -a -x sr`
-- Filtered with `samtools view -h -F -`
+- Filtered with `samtools view -h -F -0x900`
 - Sorted into BAM
-- Summarized with `samtools flagsat`
+- Summarized with `samtools flagstat`
 - Variants called through `bcftools mpileup` piped to `bcftools call -vc -Ov`
 - Index the BAM file by `samtools index`
 - Inspection in `samtools tview`
- ```python
+```python
 !minimap2 -a -x sr "<ref.fasta>" "<mut_reads.fastq>" | samtools view -h -F 0x900 - | samtools sort -O bam > "<mapped_reads.bam"
 !samtools flagstat "<mapped_reads.bam>"
 !bcftools mpileup -Ou -f "<ref.fasta>" "<mapped_reads.bam>"  | bcftools call -vc -Ov > "<bcf_out.vcf>"
@@ -368,7 +368,7 @@ samtools tview "<mapped_reads.bam>" "<ref.fasta>"
 All three single-end runs on Testing, `NC_037282.1`, and `EcoliK12-MG1655` achieved 100% mapped reads.
 ### 6. Precision and Recall Evaluation
 - Each variant in a VCF is encoded as a `"POS_REF_ALT"` string via `collect_variants()`and compared against the simulated ground-truth VCF in `calculate_precision_recall()`
-- Variants present in both VCFs count as true positives (`true_positive`), calls absent form the truth VCF count as false positives (`false_positive`), and truth variants missed `bcftools` count as false negatives (`false_negative`).
+- Variants present in both VCFs count as true positives (`true_positive`), calls absent from the truth VCF count as false positives (`false_positive`), and truth variants missed by `bcftools` count as false negatives (`false_negative`).
 ```python
 def collect_variants(vcf_file):
     #Apply read_mut_list function to create list from vcf file
@@ -411,7 +411,6 @@ def calculate_precision_recall(code_vcf, bcf_vcf):
     return {
         "Precision" : f"{round(precision * 100, 2)}%",
         "Recall" : f"{round(recall * 100, 2)}%"}
-    }
 ```
 #### Variant Calling Results 
 | Dataset | Truth VCF | `bcftools` VCF | Precision | Recall |
@@ -420,7 +419,7 @@ def calculate_precision_recall(code_vcf, bcf_vcf):
 | NC_037282.1 | `2.2.Mutation_NC_037282.1.vcf` | `2.5.NC_037282.1_bcf.vcf` | `97.17%` | `96.56%` |
 | EcoliK12-MG1655 | `3.2.Mutation_EcoliK12-MG1655.vcf` | `3.5.EcoliK12-MG1655_bcf.vcf` | `97.15%` | `95.94%` |
 #### Why Precision and Recall cannot reach 100%?
-Indel representation diferences may come from:
+Indel representation differences may come from:
 - Comparing exact `"POS_REF_ALT"` strings without normalizing VCFs first can miss variants that are biologically the same but written differently.
 - Filtering thresholds and ploidy assumptions: `bcftools call -vc` uses statistical likelihood thresholds and assumes a diploid genome by default when `--ploidy` is not specified, even though E.coi are haploid, which can cause borderline calls or low-read-support indels to be missed.
 ------------------------------------------------------------------------
@@ -628,13 +627,14 @@ All three simulated genomes were run with `read_length = 100`, `pair_span = 300`
 | NC_037282.1     | `snippy` (normalised)   | `98.42%`  | `97.19%` |
 | NC_037282.1     | `combined VCF`          | `98.44%`  | `98.44%` |
 | EcoliK12-MG1655 | `bcftools` (normalised) | `97.81%`  | `97.81%` |
+| EcoliK12-MG1655 | `snippy` (normalised)   | `99.04%`  | `96.88%` |
 | EcoliK12-MG1655 | `combined VCF`          | `97.81%`  | `97.81%` |
 
 #### Is the Combined VCF Better Than Either Single One?
-- `combine_vcf()` takes the union of `bcftools` and `snippy` calls and keeps all records without filtering out `LOW_TRUST` sites, the combined VCF matches the higher Recall of `bcftools` (`97.81%`, `98.44%`, `97.81%` vs. `snippy`'s `95.62%`, `97.19%`, `95.31%`). At the same time, keeping all calls means keeping false positivves from either tool, so its Precision matches `bcftools` rather than beating `snippy`'s stricter calls.
+- `combine_vcf()` takes the union of `bcftools` and `snippy` calls and keeps all records without filtering out `LOW_TRUST` sites, the combined VCF matches the higher Recall of `bcftools` (`97.81%`, `98.44%`, `97.81%` vs. `snippy`'s `95.62%`, `97.19%`, `96.88%`). At the same time, keeping all calls means keeping false positives from either tool, so its Precision matches `bcftools` rather than beating `snippy`'s stricter calls.
 - Combined VCF marks sites as `HIGH_TRUST` (90) or `LOW_TRUST` (45), makes it easy to filter for consensus calls with high confidence, or review single-caller calls when we want higher sensitivity.
 
 #### Running on Real E.coli Data (`SRR25083113` vs. `EcoliK12-MG1655`)
 - Real reads (`0.real.SRR25083113_1.fastq.gz`, and `0.real.SRR25083113_2.fastq.gz`) to `3.0.EcoliK12-MG1655.fasta` has no known truth set of mutations, so Precision and Recall cannot be measured directly.
 - Alignment summary: Out of 2,362,240 total reads, `minimap2` mapped 1,781,282 reads (75.41%), including 1,765,658 properly paired reads (74.75%) and 10,110 singletons (0.43%).
-- Unlike error-free synthetic reads simulated directly from the reference, real sequencing reads include adapter remnants, low-quality  base tails or divergent regions, along side real evolutionary differences between `SRR25083113` and `EcoliK12-MG1655`. Together, these factors explain the mapping rate at 75.41@ and longer runtimes across the genome (`3.15` - `3.21` outputs).
+- Unlike error-free synthetic reads simulated directly from the reference, real sequencing reads include adapter remnants, low-quality  base tails or divergent regions, along side real evolutionary differences between `SRR25083113` and `EcoliK12-MG1655`. Together, these factors explain the mapping rate at 75.41% and longer runtimes across the genome (`3.15` - `3.21` outputs).
