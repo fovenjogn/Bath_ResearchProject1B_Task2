@@ -626,15 +626,40 @@ All three simulated genomes were run with `read_length = 100`, `pair_span = 300`
 | NC_037282.1     | `bcftools` (normalised) | `98.44%`  | `98.44%` |
 | NC_037282.1     | `snippy` (normalised)   | `98.42%`  | `97.19%` |
 | NC_037282.1     | `combined VCF`          | `98.44%`  | `98.44%` |
-| EcoliK12-MG1655 | `bcftools` (normalised) | `97.81%`  | `97.81%` |
+| EcoliK12-MG1655 | `bcftools` (normalised) | `98.74%`  | `97.81%` |
 | EcoliK12-MG1655 | `snippy` (normalised)   | `99.04%`  | `96.88%` |
-| EcoliK12-MG1655 | `combined VCF`          | `97.81%`  | `97.81%` |
+| EcoliK12-MG1655 | `combined VCF`          | `98.74%`  | `97.81%` |
 
 #### Is the Combined VCF Better Than Either Single One?
-- `combine_vcf()` takes the union of `bcftools` and `snippy` calls and keeps all records without filtering out `LOW_TRUST` sites, the combined VCF matches the higher Recall of `bcftools` (`97.81%`, `98.44%`, `97.81%` vs. `snippy`'s `95.62%`, `97.19%`, `96.88%`). At the same time, keeping all calls means keeping false positives from either tool, so its Precision matches `bcftools` rather than beating `snippy`'s stricter calls.
-- Combined VCF marks sites as `HIGH_TRUST` (90) or `LOW_TRUST` (45), makes it easy to filter for consensus calls with high confidence, or review single-caller calls when we want higher sensitivity.
+- Because `combine_vcf()` takes the union of `bcftools` and `snippy` calls and keeps all records without filtering out `LOW_TRUST` sites, the combined VCF matches the higher Recall of `bcftools` (`97.81%`, `98.44%`, and `97.81%` vs. `snippy`'s `95.62%`, `97.19%`, and `96.88%`). At the same time, keeping all calls also retains false positives from either caller, so its Precision matches `bcftools` (`97.81%`, `98.44%`, and `98.74%`) rather than exceeding `snippy`'s stricter calls (`98.08%`, `98.42%`, and `99.04%`).
+- Nevertheless, tagging variants as `HIGH_TRUST` (`90`) or `LOW_TRUST` (`45`) makes it straightforward to filter for high-confidence consensus calls when needed, or inspect single-caller calls when higher sensitivity is preferred.
 
 #### Running on Real E.coli Data (`SRR25083113` vs. `EcoliK12-MG1655`)
 - Real reads (`0.real.SRR25083113_1.fastq.gz`, and `0.real.SRR25083113_2.fastq.gz`) to `3.0.EcoliK12-MG1655.fasta` has no known truth set of mutations, so Precision and Recall cannot be measured directly.
 - Alignment summary: Out of 2,362,240 total reads, `minimap2` mapped 1,781,282 reads (75.41%), including 1,765,658 properly paired reads (74.75%) and 10,110 singletons (0.43%).
 - Unlike error-free synthetic reads simulated directly from the reference, real sequencing reads include adapter remnants, low-quality  base tails or divergent regions, along side real evolutionary differences between `SRR25083113` and `EcoliK12-MG1655`. Together, these factors explain the mapping rate at 75.41% and longer runtimes across the genome (`3.15` - `3.21` outputs).
+
+### Visual Verification with `samtools tview` (`SRR25083113`)
+
+To visually check read support around candidate calls from `3.21.SRR25083113_combined.vcf` against `3.15.mapped_SRR25083113_paired.bam` and `3.0.EcoliK12-MG1655.fasta`, six sites (`NC_000913.3`) were inspected in `samtools tview`: three `HIGH_TRUST` (`QUAL=90`, `TRUST_SCORE=90`) and three `LOW_TRUST` (`QUAL=45`, `TRUST_SCORE=45`).
+
+| Position (`POS`) | `REF` -> `ALT` | `FILTER` | `tview` Read Observation |
+| :--- | :--- | :--- | :--- |
+| `58` | `G` -> `C` | `HIGH_TRUST` | Consistent `ALT` support across overlapping reads |
+| `64` | `T` -> `C` | `HIGH_TRUST` | Consistent `ALT` support across overlapping reads |
+| `301` | `CT` -> `C` | `HIGH_TRUST` | Consistent deletion support across overlapping reads |
+| `213` | `T` -> `C` | `LOW_TRUST` | Partial read support (only supported by a subset of overlapping reads) |
+| `225` | `C` -> `CACCACCACCATCACCATT` | `LOW_TRUST` | Partial read support around a insertion region |
+| `867` | `C` -> `T` | `LOW_TRUST` | Consistent `ALT` support across overlapping reads despite single-caller status |
+
+- `HIGH_TRUST` sites (`58`, `64`, `301`): All three inspected sites showed clear, consistent read support in `samtools tview`, matching the higher confidence assigned when both callers agree (`NCALLERS=2`, `TRUST_SCORE=90`).
+- `LOW_TRUST` sites (`213`, `225`, `867`): Position `867` showed consistent `ALT` support across the inspected reads, whereas positions `213` and `225` only had partial read support.
+
+This highlights that single-caller (`LOW_TRUST`) calls include both well-supported variants missed or filtered out by one caller (such as `867`) and partially supported or ambiguous sites (such as `213` and `225`).
+
+### AI Declaration
+During the refinement of this project, Gemini was used as a writing and comprehension aid to:
+- Debug, reorganise code structure, discuss conclusions of tests
+- Write commands relevant to a designed file to export (vcf, fastq) in simulated mutation 
+- Clarify normalization workflows and write function to normalise vcf files
+- Improve the formatting (table, head titles, bullets) of the markdown file
